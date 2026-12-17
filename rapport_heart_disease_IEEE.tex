@@ -1,0 +1,226 @@
+\documentclass[conference]{IEEEtran}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[french]{babel}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+\usepackage{xcolor}
+\usepackage{array}
+\usepackage{float}
+
+\title{Comparaison de méthodes d'apprentissage automatique pour la classification du risque de maladie cardiaque}
+
+\author{
+\IEEEauthorblockN{Noureddine Ibiou}
+\IEEEauthorblockA{Faculté Polydisciplinaire de Ouarzazate\\
+Code source : \textcolor{blue}{\href{https://github.com/noureddineoffic-tech/TP4}{GitHub Repository}}}
+}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Ce travail compare cinq classifieurs (régression logistique, KNN, arbre de décision, forêt aléatoire et SVM) sur les 920 observations du jeu de données Heart Disease de l'UCI. La cible d'origine, codée de 0 à 4, est ramenée à deux classes : absence ou présence de maladie. Sur le jeu de test, la forêt aléatoire obtient la meilleure Accuracy (84,78\,\%) et le meilleur F1-score (86,67\,\%), mais le SVM la suit de très près et détecte davantage de malades (Recall de 92,16\,\%). La standardisation améliore nettement KNN et SVM. L'arbre de décision et la forêt aléatoire atteignent 100\,\% sur l'entraînement, signe d'un surapprentissage.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Maladie cardiaque, classification binaire, apprentissage automatique, prétraitement, Random Forest, SVM, évaluation.
+\end{IEEEkeywords}
+
+\section{Introduction}
+Ce projet porte sur une question précise : à partir de 13 variables cliniques, peut-on distinguer les patients \emph{Malades} des patients \emph{Non malades} ? Nous utilisons pour cela le jeu de données Heart Disease~\cite{uci}, issu de travaux sur le diagnostic de la maladie coronarienne~\cite{detrano}.
+
+Cinq algorithmes sont comparés selon leurs performances, leurs erreurs, leur stabilité en validation croisée, leur surapprentissage et leur sensibilité à la standardisation. Il s'agit d'une étude académique, et non d'un outil de diagnostic.
+
+\section{État de l'art}
+La régression logistique estime la probabilité d'appartenir à une classe à partir d'une combinaison linéaire des variables. Elle sert ici de référence simple et interprétable.
+
+KNN~\cite{cover} attribue à un patient la classe majoritaire parmi ses $k$ voisins les plus proches. Comme il repose sur des distances, une variable de grande amplitude comme le cholestérol peut peser beaucoup plus que \texttt{oldpeak}.
+
+L'arbre de décision~\cite{quinlan} enchaîne des règles de séparation. Il se lit facilement, mais sans limite de profondeur il peut mémoriser les données d'entraînement.
+
+La forêt aléatoire~\cite{breiman} combine plusieurs arbres, chacun construit sur un échantillon bootstrap, avec un sous-ensemble aléatoire de variables à chaque séparation. Elle est généralement plus stable qu'un arbre seul.
+
+Le SVM~\cite{cortes} cherche la frontière de marge maximale entre les classes et peut, grâce à un noyau, traiter des séparations non linéaires. Il est lui aussi sensible à l'échelle des variables.
+
+\section{Données et méthodologie}
+
+\subsection{Présentation du jeu de données}
+Le jeu de données Heart Disease est diffusé par l'UCI Machine Learning Repository~\cite{uci}. La version étudiée contient 920 observations et 16 colonnes. Elle rassemble des données provenant de plusieurs centres médicaux. Les variables décrivent notamment l'âge, le sexe, le type de douleur thoracique, la pression artérielle au repos, le cholestérol, la fréquence cardiaque maximale et certains résultats d'examens.
+
+La colonne \texttt{num} représente la variable cible d'origine. Elle prend les valeurs de 0 à 4. Conformément à l'approche binaire couramment utilisée pour ce jeu de données, les valeurs ont été regroupées comme suit :
+\[
+y =
+\begin{cases}
+0 & \text{si num = 0 (Non malade)},\\
+1 & \text{si num > 0 (Malade).}
+\end{cases}
+\]
+Les colonnes \texttt{id} et \texttt{dataset} ont été retirées des variables explicatives : la première est un identifiant et la seconde indique la provenance de l'observation. La cible originale \texttt{num} a également été retirée des prédicteurs afin d'éviter toute fuite directe de la cible. Le jeu de caractéristiques comprend ainsi 13 variables.
+
+\subsection{Exploration et valeurs manquantes}
+L'analyse exploratoire a porté sur les dimensions du jeu de données, les types de variables, les statistiques descriptives, la distribution de la cible, les histogrammes, les boxplots et les corrélations. Cette étape sert à repérer les valeurs manquantes, à observer la distribution des variables et à examiner leurs relations.
+
+Plusieurs variables présentent des valeurs manquantes, avec des proportions particulièrement importantes pour \texttt{ca}, \texttt{thal} et \texttt{slope}. Les valeurs manquantes des variables numériques ont été remplacées par la médiane, tandis que celles des variables catégorielles ont été remplacées par la modalité la plus fréquente. Ces étapes font partie du prétraitement. Elles permettent d'appliquer les mêmes transformations aux données d'entraînement et de test.
+
+\subsection{Prétraitement}
+Les variables ont été séparées en deux groupes : numériques et catégorielles. Les variables numériques ont été imputées par la médiane puis standardisées à l'aide de \texttt{StandardScaler}. Les variables catégorielles ont été imputées par la modalité la plus fréquente, puis transformées par \texttt{OneHotEncoder}. Cette transformation évite d'imposer un ordre numérique artificiel aux catégories.
+
+Une analyse des valeurs aberrantes a également été réalisée à l'aide de la méthode de l'intervalle interquartile (IQR). Les bornes sont définies par :
+\[
+IQR = Q_3-Q_1,\qquad
+L=Q_1-1.5\,IQR,\qquad
+U=Q_3+1.5\,IQR.
+\]
+Les valeurs situées en dehors de ces bornes ont été limitées aux bornes correspondantes. Les bornes sont estimées sur $X_{\text{train}}$ puis appliquées à $X_{\text{train}}$ et $X_{\text{test}}$. Ce traitement concerne uniquement l'évaluation sur le découpage train/test : la validation croisée est lancée sur les données complètes $X$, sans écrêtage IQR.
+
+\subsection{Découpage des données}
+Les données ont été séparées en un ensemble d'entraînement et un ensemble de test, avec une proportion de 80\,\% pour l'entraînement et 20\,\% pour le test. Le paramètre \texttt{random\_state=42} a été utilisé pour rendre le découpage reproductible. La stratification a été appliquée afin de conserver approximativement la proportion des deux classes dans les deux sous-ensembles.
+
+\subsection{Modèles étudiés}
+Les cinq modèles utilisés sont :
+\begin{itemize}
+    \item Logistic Regression, avec \texttt{max\_iter=1000} ;
+    \item KNN, avec $k=5$ ;
+    \item Decision Tree, avec \texttt{random\_state=42} ;
+    \item Random Forest, avec 100 arbres et \texttt{random\_state=42} ;
+    \item SVM, avec calcul des probabilités activé.
+\end{itemize}
+Ces modèles sont implémentés avec scikit-learn~\cite{sklearn}. Pour la validation croisée, le prétraitement et le classifieur sont réunis dans un pipeline, de sorte que l'imputation, l'encodage et la standardisation sont réajustés dans chaque fold.
+
+\subsection{Métriques d'évaluation}
+Les modèles ont été évalués à l'aide de plusieurs métriques. L'Accuracy mesure la proportion totale de prédictions correctes. La Precision indique, parmi les observations prédites positives, la proportion réellement positive. Le Recall mesure la proportion de patients malades correctement détectés. Le F1-score correspond à la moyenne harmonique de la Precision et du Recall. Le ROC-AUC mesure la capacité du modèle à distinguer les deux classes sur différents seuils de décision.
+
+Deux métriques avancées ont été ajoutées. La Balanced Accuracy correspond à la moyenne des rappels des deux classes. Le MCC prend en compte les vrais positifs, vrais négatifs, faux positifs et faux négatifs et fournit une mesure globale de la qualité des prédictions. Ces métriques complètent l'Accuracy et permettent une analyse plus équilibrée.
+
+\section{Application et résultats}
+
+\subsection{Distribution des classes}
+Après la transformation de la cible, le jeu de données contient 411 observations de la classe \emph{Non malade}, soit 44,67\,\%, et 509 observations de la classe \emph{Malade}, soit 55,33\,\%. Les deux classes sont relativement équilibrées. Il n'existe donc pas de déséquilibre extrême, même si l'utilisation de métriques complémentaires reste pertinente.
+
+\subsection{Résultats sur le jeu de test}
+Le Tableau~\ref{tab:results} présente les résultats obtenus sur le jeu de test.
+
+\begin{table*}[t]
+\centering
+\caption{Performances des modèles sur le jeu de test}
+\label{tab:results}
+\begin{tabular}{lrrrrrrr}
+\toprule
+Modèle & Accuracy & Precision & Recall & F1-score & ROC-AUC & Balanced Acc. & MCC\\
+\midrule
+Random Forest & 0.8478 & 0.8426 & 0.8922 & 0.8667 & 0.9173 & 0.8424 & 0.6913\\
+SVM & 0.8424 & 0.8174 & 0.9216 & 0.8664 & 0.9177 & 0.8327 & 0.6832\\
+Logistic Regression & 0.8424 & 0.8411 & 0.8824 & 0.8612 & 0.9041 & 0.8375 & 0.6801\\
+KNN & 0.8315 & 0.8381 & 0.8627 & 0.8502 & 0.8846 & 0.8277 & 0.6581\\
+Decision Tree & 0.7663 & 0.7658 & 0.8333 & 0.7981 & 0.7581 & 0.7581 & 0.5245\\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+Random Forest obtient la meilleure Accuracy (84,78\,\%) et le meilleur F1-score (86,67\,\%). SVM obtient le meilleur ROC-AUC (91,77\,\%) et le meilleur Recall pour la classe \emph{Malade} (92,16\,\%). Logistic Regression présente également des résultats compétitifs. Decision Tree obtient les scores les plus faibles dans cette comparaison.
+
+\subsection{Analyse des matrices de confusion}
+Les matrices de confusion permettent d'étudier les types d'erreurs. Les résultats sont résumés dans le Tableau~\ref{tab:cm}. Les faux négatifs correspondent aux patients malades classés comme non malades. Dans un contexte de dépistage, cette erreur mérite une attention particulière. Les faux positifs correspondent aux patients non malades classés comme malades.
+
+\begin{table}[H]
+\centering
+\caption{Matrices de confusion : TN, FP, FN et TP}
+\label{tab:cm}
+\begin{tabular}{lrrrr}
+\toprule
+Modèle & TN & FP & FN & TP\\
+\midrule
+Logistic Regression & 65 & 17 & 12 & 90\\
+KNN & 65 & 17 & 14 & 88\\
+Decision Tree & 56 & 26 & 17 & 85\\
+Random Forest & 65 & 17 & 11 & 91\\
+SVM & 61 & 21 & 8 & 94\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+SVM présente le plus faible nombre de faux négatifs (8), ce qui correspond à son Recall élevé pour la classe malade. Random Forest présente le plus faible nombre total d'erreurs, avec 28 erreurs. Decision Tree présente le nombre total d'erreurs le plus élevé, soit 43. Le meilleur modèle dépend donc aussi du type d'erreur que l'on souhaite éviter.
+
+\subsection{Validation croisée et stabilité}
+Pour ne pas dépendre d'un seul découpage, nous avons appliqué une validation croisée stratifiée à 5 folds sur l'ensemble des données. Les résultats moyens sont présentés dans le Tableau~\ref{tab:cv}.
+
+\begin{table}[H]
+\centering
+\caption{Résultats de validation croisée}
+\label{tab:cv}
+\begin{tabular}{lrrrr}
+\toprule
+Modèle & Acc. moy. & Écart-type & F1 moy. & AUC moy.\\
+\midrule
+Logistic Regression & 0.8239 & 0.0301 & 0.8422 & 0.8911\\
+KNN & 0.8261 & 0.0321 & 0.8456 & 0.8782\\
+Decision Tree & 0.7598 & 0.0298 & 0.7815 & 0.7579\\
+Random Forest & 0.8174 & 0.0227 & 0.8387 & 0.8787\\
+SVM & 0.8283 & 0.0303 & 0.8505 & 0.8981\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Le SVM obtient les meilleures moyennes pour l'Accuracy, le F1-score et le ROC-AUC. La forêt aléatoire a l'écart-type d'Accuracy le plus faible (0,0227), donc la plus faible variation entre les folds selon cette métrique.
+
+\subsection{Analyse du surapprentissage}
+La comparaison entre les performances d'entraînement et de test met en évidence un écart important pour certains modèles. Decision Tree atteint une Accuracy de 100\,\% sur l'entraînement, contre 76,63\,\% sur le test. Random Forest atteint également 100\,\% sur l'entraînement, contre 84,78\,\% sur le test. Ces écarts indiquent un surapprentissage, particulièrement marqué pour Decision Tree.
+
+KNN et SVM présentent des écarts plus faibles. Logistic Regression ne montre pas de signe évident de surapprentissage selon cette comparaison. Les résultats disponibles ne permettent pas de confirmer un sous-apprentissage important.
+
+\subsection{Impact de la standardisation}
+Une expérience a comparé le F1-score avec et sans standardisation pour trois modèles. Pour Logistic Regression, le F1-score reste égal à 0,8612 dans les deux configurations. Pour KNN, il passe de 0,7670 sans scaling à 0,8502 avec scaling. Pour SVM, il passe de 0,7887 à 0,8664.
+
+Cette amélioration pour KNN et SVM s'explique par leur sensibilité à l'échelle des variables. La standardisation rend les variables numériques plus comparables et évite qu'une variable ayant une grande amplitude domine le calcul des distances ou la construction de la frontière de décision.
+
+\subsection{Learning Curve}
+La Learning Curve de Random Forest montre un F1-score d'entraînement égal à 1,00 pour toutes les tailles d'échantillon étudiées. Le F1-score de validation varie entre 0,8242 et 0,8371. L'écart persistant entre les deux courbes confirme un surapprentissage.
+
+L'augmentation de la taille d'entraînement, de 176 à 588 observations, ne produit pas d'amélioration régulière du F1-score de validation. Dans cette expérience, l'ajout de données n'a donc pas entraîné de gain significatif et stable. Une étude complémentaire avec davantage de données et un réglage des hyperparamètres pourrait être utile.
+
+\section{Discussion}
+La comparaison montre que Random Forest et SVM sont les deux modèles les plus intéressants dans cette expérience. Random Forest est le meilleur choix si l'on privilégie les performances globales sur le jeu de test, puisqu'il obtient la meilleure Accuracy et le meilleur F1-score. SVM est préférable si l'objectif prioritaire est de réduire les faux négatifs, car il détecte davantage de patients malades et présente le meilleur Recall pour cette classe.
+
+En validation croisée, c'est le SVM qui obtient les meilleures moyennes et la forêt aléatoire qui varie le moins d'un fold à l'autre. Decision Tree est le modèle le moins performant et montre un surapprentissage important. L'expérience de scaling confirme qu'il est essentiel de standardiser les données pour KNN et SVM.
+
+Il faut toutefois rester prudent dans l'interprétation de ces résultats. Le jeu de données est de taille limitée et contient des valeurs manquantes, parfois nombreuses. En outre, les performances mesurées sur un jeu de test ne garantissent pas la même qualité sur une autre population. La colonne \texttt{chol} contient aussi 172 valeurs égales à 0, physiologiquement impossibles, que le code ne traite pas comme des valeurs manquantes. Enfin, le prétraitement diffère entre l'évaluation train/test (avec IQR) et la validation croisée (sans IQR) : leurs scores ne sont pas directement comparables. De plus, les modèles étudiés sont évalués dans un cadre académique et ne peuvent pas être utilisés directement pour prendre une décision médicale.
+
+\section{Conclusion}
+Dans ce projet, nous avons comparé cinq algorithmes de classification sur le jeu de données Heart Disease. Après la préparation des données et la transformation de la cible en deux classes, les modèles ont été évalués à l'aide de métriques classiques et avancées, de matrices de confusion, de validation croisée et d'expériences sur la standardisation.
+
+Random Forest obtient les meilleurs résultats globaux sur le jeu de test, tandis que SVM se distingue par sa capacité à détecter la classe malade. En validation croisée, le SVM a les meilleures moyennes et la forêt aléatoire l'écart-type d'Accuracy le plus faible. Les analyses ont également révélé un surapprentissage pour Decision Tree et Random Forest, ainsi qu'un effet positif du scaling pour KNN et SVM.
+
+Comme perspectives, il serait pertinent de traiter les zéros de \texttt{chol} comme des valeurs manquantes, d'intégrer le traitement des valeurs aberrantes à l'intérieur de chaque fold, d'effectuer une recherche systématique des hyperparamètres, d'étudier la calibration des probabilités et de valider les modèles sur des données externes plus récentes. Ces améliorations permettraient d'obtenir une évaluation plus robuste de leur capacité de généralisation.
+
+\begin{thebibliography}{00}
+
+\bibitem{uci}
+A. Janosi, W. Steinbrunn, M. Pfisterer, and R. Detrano, ``Heart Disease,'' UCI Machine Learning Repository, 1989, doi: 10.24432/C52P4X.
+
+\bibitem{detrano}
+R. Detrano et al., ``International application of a new probability algorithm for the diagnosis of coronary artery disease,'' \emph{The American Journal of Cardiology}, vol. 64, no. 5, pp. 304--310, 1989.
+
+\bibitem{breiman}
+L. Breiman, ``Random forests,'' \emph{Machine Learning}, vol. 45, pp. 5--32, 2001.
+
+\bibitem{cortes}
+C. Cortes and V. Vapnik, ``Support-vector networks,'' \emph{Machine Learning}, vol. 20, pp. 273--297, 1995.
+
+\bibitem{cover}
+T. M. Cover and P. E. Hart, ``Nearest neighbor pattern classification,'' \emph{IEEE Transactions on Information Theory}, vol. 13, no. 1, pp. 21--27, 1967.
+
+\bibitem{quinlan}
+J. R. Quinlan, ``Induction of decision trees,'' \emph{Machine Learning}, vol. 1, pp. 81--106, 1986.
+
+\bibitem{sklearn}
+F. Pedregosa et al., ``Scikit-learn: Machine Learning in Python,'' \emph{Journal of Machine Learning Research}, vol. 12, pp. 2825--2830, 2011.
+
+\end{thebibliography}
+
+\end{document}
